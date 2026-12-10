@@ -1,5 +1,33 @@
 [
 	{
+		"slug": "just-a-piece-of-paper",
+		"title": "Just a piece of paper",
+		"category": "EP",
+		"year": "2026",
+		"label": "Omniset Records",
+		"comment": "EP",
+		"color": "#3B4FC4",
+		"subtitle": "Project-G's 3rd EP",
+		"date": "2026-08-29",
+		"cover": "/assets/images/cover_japop.jpg",
+		"tracks": [
+			"Awareness (Type ODimension)",
+			"Theoree",
+			"Tohrchu - Havoc Rover (Project-G Remix)",
+			"Just a piece of paper"
+		],
+		"links": [
+			{
+				"label": "dizzylab",
+				"url": "https://www.dizzylab.net/d/OSR0032/"
+			},
+			{
+				"label": "bandcamp",
+				"url": "https://omnisetrecords.bandcamp.com/album/just-a-piece-of-paper"
+			}
+		]
+	},
+	{
 		"slug": "loneliness-and-desire",
 		"title": "Loneliness and Desire",
 		"category": "Full Album",
