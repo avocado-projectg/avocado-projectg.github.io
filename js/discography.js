@@ -7,6 +7,9 @@
 	const contentEl = document.querySelector("#content");
 	const mainEl = document.querySelector(".site-main");
 	const narrowPageQuery = window.matchMedia("(max-width: 720px)");
+	const bodyEl = document.body;
+	const closeButton = document.querySelector(".detail-close");
+	const sheetTransitionMs = 240;
 	const detailTransitionMs = 220;
 	const detailLineDelayMs = 45;
 	const mainTransitionMs = 220;
@@ -16,6 +19,9 @@
 	let isInitialReleaseRender = true;
 	let isMainNavigating = false;
 	let currentReleaseSlug = "";
+	let sheetPushedHistory = false;
+	let sheetTrigger = null;
+	let sheetCloseTimer = 0;
 
 	const windowLoaded = new Promise(function (resolve) {
 		if (document.readyState === "complete") {
@@ -88,12 +94,32 @@
 			link.addEventListener("click", function (event) {
 				event.preventDefault();
 
-				if (link.dataset.release === currentReleaseSlug) {
+				const slug = link.dataset.release;
+
+				if (isSheetMode()) {
+					sheetTrigger = link;
+
+					if (!isSheetOpen()) {
+						history.pushState({ releaseSheet: true }, "", "#" + slug);
+						sheetPushedHistory = true;
+					} else {
+						history.replaceState(history.state, "", "#" + slug);
+					}
+
+					openReleaseSheet(true);
+
+					if (slug !== currentReleaseSlug) {
+						renderRelease(slug);
+					}
 					return;
 				}
 
-				history.replaceState(null, "", "#" + link.dataset.release);
-				renderRelease(link.dataset.release).then(scrollToReleaseDetailOnNarrowPage);
+				if (slug === currentReleaseSlug) {
+					return;
+				}
+
+				history.replaceState(null, "", "#" + slug);
+				renderRelease(slug);
 			});
 		});
 	}
@@ -403,15 +429,130 @@
 		document.documentElement.classList.add("is-ready");
 	}
 
-	function scrollToReleaseDetailOnNarrowPage() {
-		if (!narrowPageQuery.matches || !detailEl.innerHTML) {
+	function isSheetMode() {
+		return narrowPageQuery.matches;
+	}
+
+	function isSheetOpen() {
+		return bodyEl.classList.contains("detail-open");
+	}
+
+	function getHashSlug() {
+		try {
+			return decodeURIComponent(window.location.hash.slice(1));
+		} catch (error) {
+			return "";
+		}
+	}
+
+	function canShowRelease(slug) {
+		const release = releases.find(function (item) {
+			return item.slug === slug;
+		});
+
+		return Boolean(release && releaseHasDetail(release));
+	}
+
+	function setMainInert(isInert) {
+		if (isInert) {
+			mainEl.setAttribute("inert", "");
+		} else {
+			mainEl.removeAttribute("inert");
+		}
+	}
+
+	function openReleaseSheet(moveFocus) {
+		window.clearTimeout(sheetCloseTimer);
+
+		if (!isSheetOpen()) {
+			detailEl.parentElement.scrollTop = 0;
+			bodyEl.classList.add("detail-open");
+		}
+
+		setMainInert(true);
+
+		if (moveFocus && closeButton) {
+			closeButton.focus({ preventScroll: true });
+		}
+	}
+
+	function closeReleaseSheet() {
+		const trigger = sheetTrigger;
+		const wasOpen = isSheetOpen();
+
+		sheetPushedHistory = false;
+		sheetTrigger = null;
+		bodyEl.classList.remove("detail-open");
+		setMainInert(false);
+
+		if (!wasOpen) {
 			return;
 		}
 
-		detailEl.scrollIntoView({
-			behavior: "smooth",
-			block: "start"
-		});
+		detailRenderToken += 1;
+		currentReleaseSlug = "";
+		setActive("");
+
+		if (trigger && document.contains(trigger)) {
+			trigger.focus({ preventScroll: true });
+		} else if (closeButton && document.activeElement === closeButton) {
+			closeButton.blur();
+		}
+
+		window.clearTimeout(sheetCloseTimer);
+		sheetCloseTimer = window.setTimeout(function () {
+			if (!isSheetOpen()) {
+				stopDetailAnimations();
+				detailEl.innerHTML = "";
+			}
+		}, sheetTransitionMs);
+	}
+
+	function requestCloseReleaseSheet() {
+		if (sheetPushedHistory) {
+			history.back();
+			return;
+		}
+
+		history.replaceState(null, "", window.location.pathname + window.location.search);
+		closeReleaseSheet();
+	}
+
+	function syncReleaseFromHash() {
+		const slug = getHashSlug();
+
+		if (!isSheetMode()) {
+			bodyEl.classList.remove("detail-open");
+			setMainInert(false);
+
+			if (slug !== currentReleaseSlug) {
+				renderRelease(slug);
+			}
+			return;
+		}
+
+		if (slug && canShowRelease(slug)) {
+			openReleaseSheet(false);
+
+			if (slug !== currentReleaseSlug) {
+				renderRelease(slug);
+			}
+			return;
+		}
+
+		closeReleaseSheet();
+	}
+
+	function handleSheetModeChange() {
+		if (isSheetMode()) {
+			if (currentReleaseSlug) {
+				openReleaseSheet(false);
+			}
+			return;
+		}
+
+		bodyEl.classList.remove("detail-open");
+		setMainInert(false);
 	}
 
 	function revealPage() {
@@ -509,7 +650,13 @@
 			releases = items;
 			renderList();
 			setupMainNavigationAnimation();
-			return renderRelease(window.location.hash.slice(1));
+
+			const initialSlug = getHashSlug();
+			if (isSheetMode() && canShowRelease(initialSlug)) {
+				openReleaseSheet(false);
+			}
+
+			return renderRelease(initialSlug);
 		})
 		.then(revealPage)
 		.catch(function () {
@@ -517,6 +664,28 @@
 			detailEl.innerHTML = "";
 			revealPage();
 		});
+
+	if (closeButton) {
+		closeButton.addEventListener("click", requestCloseReleaseSheet);
+	}
+
+	document.addEventListener("keydown", function (event) {
+		if (event.key === "Escape" && isSheetMode() && isSheetOpen()) {
+			requestCloseReleaseSheet();
+		}
+	});
+
+	window.addEventListener("popstate", function () {
+		if (releases.length) {
+			syncReleaseFromHash();
+		}
+	});
+
+	if (narrowPageQuery.addEventListener) {
+		narrowPageQuery.addEventListener("change", handleSheetModeChange);
+	} else if (narrowPageQuery.addListener) {
+		narrowPageQuery.addListener(handleSheetModeChange);
+	}
 
 	window.addEventListener("pagehide", function () {
 		if (isMainNavigating) {
